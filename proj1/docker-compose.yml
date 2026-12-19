@@ -25,5 +25,31 @@ services:
     entrypoint: ["ollama", "pull", "llama2"]
     restart: "no"
 
+  backend:
+    build: ./backend
+    image: llama-backend:latest
+    container_name: llama-backend
+    environment:
+      - OLLAMA_URL=http://ollama:11434
+      - MODEL=llama2
+    ports:
+      - "8000:8000"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: llama-frontend:latest
+    container_name: llama-frontend
+    environment:
+      - BACKEND_URL=http://backend:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
 volumes:
   ollama_data:
