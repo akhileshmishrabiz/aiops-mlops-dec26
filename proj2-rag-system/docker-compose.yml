@@ -1,0 +1,57 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: rag-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      # Share models with the Mac's native Ollama so nothing is downloaded twice.
+      - ${HOME}/.ollama:/root/.ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot job: downloads the chat model and the embedding model, then exits.
+  model-puller:
+    image: ollama/ollama:latest
+    container_name: rag-model-puller
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OLLAMA_HOST=ollama:11434
+    entrypoint: ["sh", "-c", "ollama pull llama3.2 && ollama pull nomic-embed-text"]
+    restart: "no"
+
+  backend:
+    build: ./backend
+    container_name: rag-backend
+    env_file:
+      - path: ./backend/.env      # put OPENAI_API_KEY here
+        required: false
+    environment:
+      - OLLAMA_URL=http://ollama:11434
+      - DATA_DIR=/data
+    volumes:
+      - rag_data:/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: rag-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  rag_data:
